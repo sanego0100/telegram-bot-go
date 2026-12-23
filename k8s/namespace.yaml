@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tg-ytdlp-bot
+  labels:
+    app.kubernetes.io/name: tg-ytdlp-bot
+    app.kubernetes.io/part-of: tg-ytdlp-bot

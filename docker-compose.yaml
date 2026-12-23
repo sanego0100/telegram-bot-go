@@ -1,0 +1,11 @@
+services:
+  tg-ytdlp-bot:
+    build: .
+    container_name: tg-ytdlp-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp/downloads:size=512M,uid=10001,gid=10001,mode=0755
