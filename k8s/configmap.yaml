@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tg-ytdlp-bot-config
+  namespace: tg-ytdlp-bot
+  labels:
+    app.kubernetes.io/name: tg-ytdlp-bot
+    app.kubernetes.io/component: bot
+    app.kubernetes.io/part-of: tg-ytdlp-bot
+data:
+  # Опционально: если пусто — определяется автоматически через Telegram API (bot.Self.UserName)
+  BOT_USERNAME: ""
+  DOWNLOAD_DIR: "/tmp/downloads"
+  MAX_FILE_SIZE_MB: "50"
+  MAX_CONCURRENT_DOWNLOADS: "3"
+  # Опционально: ID разрешенных чатов через запятую (если пусто — доступ открыт всем)
+  ALLOWED_CHAT_IDS: ""

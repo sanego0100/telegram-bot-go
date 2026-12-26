@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tg-ytdlp-bot
+  namespace: tg-ytdlp-bot
+  labels:
+    app.kubernetes.io/name: tg-ytdlp-bot
+    app.kubernetes.io/component: bot
+    app.kubernetes.io/part-of: tg-ytdlp-bot
+spec:
+  # Telegram long-polling allows only a single active poller per bot token.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    # Recreate prevents 409 Conflict from two pods polling getUpdates concurrently.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tg-ytdlp-bot
+      app.kubernetes.io/component: bot
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tg-ytdlp-bot
+        app.kubernetes.io/component: bot
+        app.kubernetes.io/part-of: tg-ytdlp-bot
+    spec:
+      automountServiceAccountToken: false
+      # Covers the 3-minute download timeout plus Telegram upload/cleanup on SIGTERM.
+      terminationGracePeriodSeconds: 200
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tg-ytdlp-bot
+          image: telegram-bot-go
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HOME
+              value: /tmp
+            - name: TMPDIR
+              value: /tmp
+          envFrom:
+            - configMapRef:
+                name: tg-ytdlp-bot-config
+            - secretRef:
+                name: tg-ytdlp-bot-secret
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              # Includes headroom for the 512Mi memory-backed /tmp emptyDir volume.
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
