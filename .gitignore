@@ -1,4 +1,2 @@
 .env
 k8s/.env
-/bot
-/bin/
