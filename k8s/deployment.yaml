@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: tg-ytdlp-bot
-          image: ghcr.io/sanego0100/telegram-bot-go:latest
+          image: telegram-bot-go
           imagePullPolicy: IfNotPresent
           env:
             - name: HOME

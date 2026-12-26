@@ -26,8 +26,6 @@ type Result struct {
 	FilePath  string
 	Title     string
 	Performer string
-	Width     int
-	Height    int
 	Duration  int
 }
 
@@ -36,7 +34,25 @@ type YTDLP struct {
 	MaxFileSizeMB int64
 }
 
+var lookPath = exec.LookPath
+
+func checkDependencies() error {
+	var missing []string
+	for _, bin := range []string{"yt-dlp", "ffmpeg"} {
+		if _, err := lookPath(bin); err != nil {
+			missing = append(missing, bin)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("missing required binaries in PATH: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 func New(downloadDir string, maxFileSizeMB int64) (*YTDLP, error) {
+	if err := checkDependencies(); err != nil {
+		return nil, err
+	}
 	absDir, err := filepath.Abs(downloadDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve download dir: %w", err)
@@ -65,14 +81,14 @@ func (y *YTDLP) CleanupStale() error {
 }
 
 type probePayload struct {
-	Type       string          `json:"_type"`
-	Title      string          `json:"title"`
-	Uploader   string          `json:"uploader"`
-	Artist     string          `json:"artist"`
-	Duration   float64         `json:"duration"`
-	IsLive     bool            `json:"is_live"`
-	LiveStatus string          `json:"live_status"`
-	Entries    []probePayload  `json:"entries"`
+	Type       string         `json:"_type"`
+	Title      string         `json:"title"`
+	Uploader   string         `json:"uploader"`
+	Artist     string         `json:"artist"`
+	Duration   float64        `json:"duration"`
+	IsLive     bool           `json:"is_live"`
+	LiveStatus string         `json:"live_status"`
+	Entries    []probePayload `json:"entries"`
 }
 
 func (y *YTDLP) Download(ctx context.Context, rawURL string, mode Mode) (*Result, func(), error) {
@@ -166,12 +182,8 @@ func (y *YTDLP) Download(ctx context.Context, rawURL string, mode Mode) (*Result
 		Duration:  int(math.Round(meta.Duration)),
 	}
 
-	if w, h, dur, err := probeFileWithFFprobe(ctx, filePath); err == nil {
-		res.Width = w
-		res.Height = h
-		if dur > 0 {
-			res.Duration = dur
-		}
+	if dur, err := probeDurationWithFFprobe(ctx, filePath); err == nil && dur > 0 {
+		res.Duration = dur
 	}
 
 	return res, cleanup, nil
@@ -234,7 +246,7 @@ func classifyError(ctx context.Context, runErr error, lowerOutput string) error 
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
 	}
-
+	// Обработка ошибок из консоли ytdlp
 	switch {
 	case strings.Contains(lowerOutput, "max-filesize"),
 		strings.Contains(lowerOutput, "file is larger than"):
@@ -277,48 +289,34 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-type ffprobeOutput struct {
-	Streams []struct {
-		CodecType string `json:"codec_type"`
-		Width     int    `json:"width"`
-		Height    int    `json:"height"`
-	} `json:"streams"`
+type ffprobeFormatOutput struct {
 	Format struct {
 		Duration string `json:"duration"`
 	} `json:"format"`
 }
 
-func probeFileWithFFprobe(ctx context.Context, filePath string) (width, height, duration int, err error) {
+func probeDurationWithFFprobe(ctx context.Context, filePath string) (int, error) {
 	cmd := exec.CommandContext(ctx,
 		"ffprobe",
 		"-v", "quiet",
 		"-print_format", "json",
-		"-show_streams",
 		"-show_format",
 		"--", filePath,
 	)
 
 	out, err := cmd.Output()
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, err
 	}
 
-	var data ffprobeOutput
+	var data ffprobeFormatOutput
 	if err := json.Unmarshal(out, &data); err != nil {
-		return 0, 0, 0, err
+		return 0, err
 	}
 
-	for _, s := range data.Streams {
-		if s.CodecType == "video" && s.Width > 0 && s.Height > 0 {
-			width = s.Width
-			height = s.Height
-			break
-		}
+	d, err := strconv.ParseFloat(data.Format.Duration, 64)
+	if err != nil || d <= 0 {
+		return 0, err
 	}
-
-	if d, err := strconv.ParseFloat(data.Format.Duration, 64); err == nil && d > 0 {
-		duration = int(math.Round(d))
-	}
-
-	return width, height, duration, nil
+	return int(math.Round(d)), nil
 }

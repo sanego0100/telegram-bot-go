@@ -9,14 +9,22 @@ import (
 	"github.com/sanego0100/telegram-bot-go/internal/downloader"
 )
 
+type Action string
+
+const (
+	ActionDownload Action = "download"
+	ActionHelp     Action = "help"
+)
+
 type Request struct {
+	Action          Action
 	URL             string
 	Mode            downloader.Mode
-	ExplicitTrigger bool // true если пользователя пинганули через @bot или команду /video, /mp3
+	ExplicitTrigger bool // true если пользователя пинганули через @bot или команду /video, /mp3, /start, /help
 }
 
-// ParseMessage определяет, обращено ли сообщение к боту, извлекает режим (video/mp3) и ссылку.
-// Поддерживает текст, подписи (caption) и ответы (reply) на сообщения со ссылкой.
+// ParseMessage определяет, обращено ли сообщение к боту, извлекает действие, режим (video/mp3) и ссылку.
+// Поддерживает текст, подписи (caption), ответы (reply), команды /start и /help, а также обычные ссылки в личных чатах.
 func ParseMessage(msg *tgbotapi.Message, botUsername string) (Request, bool) {
 	text, entities := messageTextAndEntities(msg)
 	if text == "" {
@@ -27,6 +35,7 @@ func ParseMessage(msg *tgbotapi.Message, botUsername string) (Request, bool) {
 	var (
 		mentioned       bool
 		commandMatched  bool
+		helpMatched     bool
 		commandForOther bool
 		mode            = downloader.ModeVideo
 		modeSet         bool
@@ -46,6 +55,8 @@ func ParseMessage(msg *tgbotapi.Message, botUsername string) (Request, bool) {
 				continue
 			}
 			switch cmd {
+			case "start", "help":
+				helpMatched = true
 			case "mp3":
 				mode = downloader.ModeMP3
 				modeSet = true
@@ -62,12 +73,21 @@ func ParseMessage(msg *tgbotapi.Message, botUsername string) (Request, bool) {
 		return Request{}, false
 	}
 
+	if helpMatched && !commandMatched {
+		return Request{
+			Action:          ActionHelp,
+			ExplicitTrigger: true,
+		}, true
+	}
+
 	repliedToBot := msg.ReplyToMessage != nil &&
 		msg.ReplyToMessage.From != nil &&
 		strings.EqualFold(msg.ReplyToMessage.From.UserName, botLower)
 
+	isPrivate := msg.Chat != nil && msg.Chat.IsPrivate()
 	explicitTrigger := mentioned || commandMatched
-	if !explicitTrigger && !repliedToBot {
+
+	if !explicitTrigger && !repliedToBot && !isPrivate {
 		return Request{}, false
 	}
 
@@ -84,12 +104,13 @@ func ParseMessage(msg *tgbotapi.Message, botUsername string) (Request, bool) {
 		targetURL = extractFirstURL(replyText, replyEntities)
 	}
 
-	// Если просто ответили на сообщение бота без упоминания, команды и ссылки — молчим
+	// Если нет явного вызова и не найдена ссылка (например, обычный текст в ЛС или ответ боту без ссылки) — молчим
 	if targetURL == "" && !explicitTrigger {
 		return Request{}, false
 	}
 
 	return Request{
+		Action:          ActionDownload,
 		URL:             targetURL,
 		Mode:            mode,
 		ExplicitTrigger: explicitTrigger,
@@ -145,6 +166,14 @@ func extractFirstURL(text string, entities []tgbotapi.MessageEntity) string {
 				raw = "https://" + raw
 			}
 			return raw
+		}
+	}
+
+	// Fallback: если сущности не переданы, ищем явные http(s):// ссылки в тексте
+	for _, field := range strings.Fields(text) {
+		lower := strings.ToLower(field)
+		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+			return strings.TrimRight(field, ".,!?;:\"'")
 		}
 	}
 	return ""

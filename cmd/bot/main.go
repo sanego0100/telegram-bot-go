@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -34,17 +35,25 @@ func main() {
 		log.Fatalf("telegram init error: %v", err)
 	}
 
+	if cfg.BotUsername == "" {
+		cfg.BotUsername = strings.TrimPrefix(strings.TrimSpace(bot.Self.UserName), "@")
+	}
+	if cfg.BotUsername == "" {
+		log.Fatal("config error: BOT_USERNAME is not set and Telegram API returned empty username")
+	}
+
 	// Регистрируем подсказки команд в меню Telegram
 	commands := tgbotapi.NewSetMyCommands(
 		tgbotapi.BotCommand{Command: "video", Description: "Скачать видео (ссылка или ответ на сообщение)"},
 		tgbotapi.BotCommand{Command: "mp3", Description: "Скачать только аудио в MP3 (ссылка или ответ)"},
+		tgbotapi.BotCommand{Command: "help", Description: "Показать справку по использованию бота"},
 	)
 	if _, err := bot.Request(commands); err != nil {
 		log.Printf("warning: failed to register bot commands: %v", err)
 	}
 
 	log.Printf("Authorized on @%s (max concurrent: %d, max size: %dMB)",
-		bot.Self.UserName, cfg.MaxConcurrentDownloads, cfg.MaxFileSizeMB)
+		cfg.BotUsername, cfg.MaxConcurrentDownloads, cfg.MaxFileSizeMB)
 
 	handler := telegram.NewHandler(bot, cfg, dl)
 

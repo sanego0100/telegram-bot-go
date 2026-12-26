@@ -6,5 +6,18 @@ namespace: tg-ytdlp-bot
 resources:
   - namespace.yaml
   - configmap.yaml
-  - secret.yaml
   - deployment.yaml
+
+images:
+  - name: telegram-bot-go
+    newTag: v0.1.0
+
+secretGenerator:
+  - name: tg-ytdlp-bot-secret
+    envs:
+      - .env
+    options:
+      labels:
+        app.kubernetes.io/name: tg-ytdlp-bot
+        app.kubernetes.io/component: bot
+        app.kubernetes.io/part-of: tg-ytdlp-bot

@@ -1,12 +1,13 @@
 package config
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -27,7 +28,7 @@ func (c *Config) IsChatAllowed(chatID int64) bool {
 }
 
 func Load() (*Config, error) {
-	if err := loadDotEnv(".env"); err != nil {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("failed to parse .env: %w", err)
 	}
 
@@ -36,10 +37,8 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("TELEGRAM_BOT_TOKEN is required")
 	}
 
+	// BOT_USERNAME опционален: если не задан, будет подставлен из Telegram API (bot.Self.UserName).
 	username := strings.TrimPrefix(strings.TrimSpace(os.Getenv("BOT_USERNAME")), "@")
-	if username == "" {
-		return nil, fmt.Errorf("BOT_USERNAME is required")
-	}
 
 	downloadDir := strings.TrimSpace(os.Getenv("DOWNLOAD_DIR"))
 	if downloadDir == "" {
@@ -95,67 +94,4 @@ func parseChatIDs(raw string) (map[int64]struct{}, error) {
 		result[id] = struct{}{}
 	}
 	return result, nil
-}
-
-// loadDotEnv читает KEY=VALUE из .env без перезаписи уже заданных переменных окружения.
-// Поддерживает парные кавычки и inline-комментарии вне кавычек.
-func loadDotEnv(path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		line = strings.TrimPrefix(line, "export ")
-		key, rawVal, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-
-		key = strings.TrimSpace(key)
-		if key == "" {
-			continue
-		}
-
-		val := parseEnvValue(strings.TrimSpace(rawVal))
-		if _, exists := os.LookupEnv(key); !exists {
-			_ = os.Setenv(key, val)
-		}
-	}
-
-	return scanner.Err()
-}
-
-func parseEnvValue(raw string) string {
-	if len(raw) == 0 {
-		return ""
-	}
-
-	if quote := raw[0]; quote == '"' || quote == '\'' {
-		for i := 1; i < len(raw); i++ {
-			if raw[i] == quote && raw[i-1] != '\\' {
-				val := raw[1:i]
-				if quote == '"' {
-					val = strings.ReplaceAll(val, `\"`, `"`)
-				}
-				return val
-			}
-		}
-		return raw
-	}
-
-	if idx := strings.IndexByte(raw, '#'); idx != -1 {
-		raw = raw[:idx]
-	}
-	return strings.TrimSpace(raw)
 }

@@ -8,7 +8,8 @@ metadata:
     app.kubernetes.io/component: bot
     app.kubernetes.io/part-of: tg-ytdlp-bot
 data:
-  BOT_USERNAME: "your_bot_username"
+  # Опционально: если пусто — определяется автоматически через Telegram API (bot.Self.UserName)
+  BOT_USERNAME: ""
   DOWNLOAD_DIR: "/tmp/downloads"
   MAX_FILE_SIZE_MB: "50"
   MAX_CONCURRENT_DOWNLOADS: "3"

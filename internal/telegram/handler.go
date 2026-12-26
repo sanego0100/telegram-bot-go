@@ -32,26 +32,26 @@ func (h *Handler) HandleUpdate(rootCtx context.Context, update tgbotapi.Update) 
 	if update.Message == nil {
 		return
 	}
-
 	msg := update.Message
 	if !h.cfg.IsChatAllowed(msg.Chat.ID) {
 		return
 	}
-
 	req, ok := ParseMessage(msg, h.cfg.BotUsername)
 	if !ok {
 		return
 	}
-
+	if req.Action == ActionHelp {
+		h.replyText(msg.Chat.ID, msg.MessageID, h.helpText())
+		return
+	}
 	if req.URL == "" {
 		usage := fmt.Sprintf(
-			"Не найдена действительная ссылка.\n\nПримеры:\n• @%s https://...\n• @%s mp3 https://...\n• /mp3 или /video в ответ на сообщение со ссылкой",
+			"Не найдена действительная ссылка.\n\nПримеры:\n• Просто отправьте ссылку в личном чате\n• @%s https://...\n• @%s mp3 https://...\n• /mp3 или /video в ответ на сообщение со ссылкой",
 			h.cfg.BotUsername, h.cfg.BotUsername,
 		)
 		h.replyText(msg.Chat.ID, msg.MessageID, usage)
 		return
 	}
-
 	statusID := h.sendStatus(msg.Chat.ID, msg.MessageID, "Проверяю ссылку...")
 
 	// Ограничение числа одновременных загрузок
@@ -96,6 +96,21 @@ func (h *Handler) HandleUpdate(rootCtx context.Context, update tgbotapi.Update) 
 	if statusID != 0 {
 		_, _ = h.bot.Request(tgbotapi.NewDeleteMessage(msg.Chat.ID, statusID))
 	}
+}
+
+func (h *Handler) helpText() string {
+	return fmt.Sprintf(
+		"Привет! Я скачиваю видео и аудио (MP3) по ссылкам.\n\n"+
+			"В личном чате:\n"+
+			"• https://... — скачать видео\n"+
+			"• mp3 https://... — скачать аудио в MP3\n\n"+
+			"В группах:\n"+
+			"• @%s https://... или /video https://...\n"+
+			"• @%s mp3 https://... или /mp3 https://...\n"+
+			"• /video или /mp3 в ответ на сообщение со ссылкой\n\n"+
+			"Максимальный размер файла: %d МБ.",
+		h.cfg.BotUsername, h.cfg.BotUsername, h.cfg.MaxFileSizeMB,
+	)
 }
 
 func (h *Handler) sendMedia(chatID int64, replyToID int, mode downloader.Mode, res *downloader.Result) error {
